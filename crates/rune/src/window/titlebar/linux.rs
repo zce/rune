@@ -2,8 +2,11 @@
 //! where the app opts in with `Titlebar::own_frame(true)`.
 //!
 //! GNOME offers no server-side decorations (`xdg-decoration`), so winit would draw its own grey
-//! bar above the app's titlebar. Rune takes that bar away instead (the window opens without
-//! decorations), draws the caption buttons the desktop's button layout asks for
+//! bar above the app's titlebar. Rune takes that bar away instead: the window opens with winit's
+//! frame less its header bar (`WindowAttributesExtWayland::with_headerless_frame`), which keeps
+//! the window's shadow, its one-point border, its four rounded corners (the content clears
+//! outside them, `window::surface::corners`) and the resize handles outside its edges. Rune
+//! draws the caption buttons the desktop's button layout asks for
 //! (`org.gnome.desktop.wm.preferences` `button-layout`, through the settings portal) over the
 //! app's titlebar, and resizes the window from a band inside its edges (`caption::edges`). By
 //! default a compositor that draws the frame itself (KDE, Sway, Hyprland, niri) keeps it, as X11
@@ -102,6 +105,9 @@ pub(crate) struct WindowState {
     pub maximizable: bool,
     /// The sides tiled against a screen edge or another window (`Cx::tiled_edges`).
     pub tiled: Sides,
+    /// winit's frame, less its header bar, is around the window: its handles resize the window
+    /// from outside its edges, so no band inside them does.
+    pub outer_frame: bool,
 }
 
 /// The desktop's button layout, once the settings portal answered with one.
@@ -221,6 +227,13 @@ pub(crate) fn choose(
     decide_own_frame(titlebar, forced, wayland_display.is_some(), || {
         wayland_display.is_some_and(wayland_needs_own_frame)
     })
+}
+
+/// Whether this event loop draws through Wayland (rather than X11 or another display server).
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+pub(crate) fn is_wayland(event_loop: &winit::event_loop::ActiveEventLoop) -> bool {
+    use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
+    matches!(event_loop.display_handle().map(|d| d.as_raw()), Ok(RawDisplayHandle::Wayland(_)))
 }
 
 /// Whether the Wayland compositor draws server-side decorations without exterior grab borders
