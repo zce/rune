@@ -2,6 +2,7 @@
 //! eligibility tests for [`Presented`].
 
 use super::*;
+use crate::render::csd_corners::Rounding;
 use crate::{Color, Cx, El, Env, Runtime, col, el};
 
 fn config() -> wgpu::SurfaceConfiguration {
@@ -119,7 +120,7 @@ fn presented_rejects_same_instances_with_new_swap_alpha_corners_pixels_shader_fa
     let surf1 = PresentedSurface {
         swap: 1,
         has_alpha: false,
-        corners: 0.0,
+        corners: Rounding::SQUARE,
     };
     let mut presented = None;
     Presented::record_surface(&mut presented, rt.core(), &cfg, surf1, false);
@@ -172,7 +173,7 @@ fn presented_rejects_same_instances_with_new_swap_alpha_corners_pixels_shader_fa
             rt.core(),
             &cfg,
             PresentedSurface {
-                corners: 12.0,
+                corners: Rounding::bottom(12.0),
                 ..surf1
             }
         ),
@@ -183,7 +184,7 @@ fn presented_rejects_same_instances_with_new_swap_alpha_corners_pixels_shader_fa
             rt.core(),
             &cfg,
             PresentedSurface {
-                corners: -0.0,
+                corners: Rounding { radius: -0.0, top: false },
                 ..surf1
             }
         ),
