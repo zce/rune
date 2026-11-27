@@ -233,7 +233,7 @@ impl FrameProfile {
 pub(super) fn prepare_window_render(
     host: &mut Host,
     drawable: wgpu::SurfaceTexture,
-    corners: f32,
+    corners: crate::render::csd_corners::Rounding,
     looped: Option<&Vec<u32>>,
     pose_plan: Option<crate::present::PosePlan>,
     profile: &mut FrameProfile,
@@ -253,9 +253,9 @@ pub(super) fn prepare_window_render(
         format: (target_format != l.config.format).then_some(target_format),
         ..Default::default()
     });
-    // A client-side frame's rounded bottom corners: the content outside them is cleared off
-    // this drawable, right after everything else that draws there.
-    if corners > 0. {
+    // A client-side frame's rounded corners: the content outside them is cleared off this
+    // drawable, right after everything else that draws there.
+    if corners.is_round() {
         crate::window::surface::corners::prepare(&mut l.corners, &gpu.device, &gpu.queue, size, target_format, corners);
     }
     if pose_only {
@@ -369,7 +369,7 @@ pub(in crate::window) struct RenderFrameOutcome {
 pub(super) fn render_window_frame(
     host: &mut Host,
     prepared: &mut PreparedWindowFrame,
-    corners: f32,
+    corners: crate::render::csd_corners::Rounding,
     profile: &mut FrameProfile,
     info: &StepInfo,
 ) -> RenderFrameOutcome {
@@ -407,7 +407,7 @@ pub(super) fn render_window_frame(
         (Err(why), Some(_)) => { prepared.whole_why = Some(why); profile.set_whole_why(why); }
         (Ok(crate::render::KeptDraw::Whole) | Err(_), None) => {}
     }
-    // A client-side frame's rounded bottom corners: faded off the premultiplied composition,
+    // A client-side frame's rounded corners: faded off the premultiplied composition,
     // before a surface that takes straight alpha converts it.
     crate::window::surface::corners::draw(l.corners.as_ref(), &mut prepared.encoder, target, corners);
     let captures = host.app.rt_mut().take_frame_captures();
