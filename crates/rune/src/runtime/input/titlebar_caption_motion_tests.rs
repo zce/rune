@@ -21,6 +21,7 @@ fn linux_floating_caption() -> Caption {
             minimizable: true,
             maximizable: true,
             tiled: linux::Sides::NONE,
+            outer_frame: false,
         },
     )
 }

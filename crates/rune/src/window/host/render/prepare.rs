@@ -19,7 +19,7 @@ pub(in crate::window::host) fn is_compositor_active(app: &dyn super::super::Wind
 pub(in crate::window::host) fn prepare_window_render(
     host: &mut Host,
     drawable: wgpu::SurfaceTexture,
-    corners: f32,
+    corners: crate::render::csd_corners::Rounding,
     looped: Option<&Vec<u32>>,
     pose_plan: Option<crate::present::PosePlan>,
     profile: &mut FrameProfile,
@@ -43,9 +43,9 @@ pub(in crate::window::host) fn prepare_window_render(
         format: (target_format != l.config.format).then_some(target_format),
         ..Default::default()
     });
-    // A client-side frame's rounded bottom corners: the content outside them is cleared off
-    // this drawable, right after everything else that draws there.
-    if corners > 0. {
+    // A client-side frame's rounded corners: the content outside them is cleared off this
+    // drawable, right after everything else that draws there.
+    if corners.is_round() {
         crate::window::surface::corners::prepare(
             &mut l.corners,
             &gpu.device,
@@ -190,7 +190,7 @@ pub(in crate::window::host) fn prepare_window_render(
             let allow_unfocused_quiet_blit = UnfocusedQuietBlitProbe {
                 whole_none: whole.is_none(),
                 compositor_active,
-                corners_zero: corners == 0.0,
+                corners_zero: !corners.is_round(),
                 looped_none: looped.is_none(),
                 dirty_images_none: dirty_images.is_none(),
                 surfaces_empty: rt.surfaces.is_empty(),
@@ -233,7 +233,7 @@ pub(in crate::window::host) fn prepare_window_render(
                     l.surface.as_ref(),
                     swap,
                     l.config.present_mode,
-                    whole.is_none() && corners == 0.0 && !compositor_active,
+                    whole.is_none() && !corners.is_round() && !compositor_active,
                     compositor_mailbox_preserving,
                 ));
                 let loop_ok = !suppressed_unfocused

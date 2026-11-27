@@ -8,6 +8,7 @@ use super::{Host, Presented, Win, WindowFrame};
 use crate::frame::host_step::StepInfo;
 use crate::time::Instant;
 use crate::window::DriverBridge;
+use crate::render::csd_corners::Rounding;
 use crate::window::surface::{PresentedSurface, QuietOrigin, resting_app_runtime_eligible};
 
 /// Whether the current display backend can safely arm `QuietOrigin::App` without coalescing OS
@@ -34,7 +35,7 @@ pub(super) fn quiet_gate_runtime_eligible(rt: &crate::runtime::RuntimeCore) -> b
 
 /// Snapshots the live surface identity and pixel-affecting surface state owned by `win`.
 #[inline]
-pub(super) fn presented_surface(win: &Win, corners: f32) -> PresentedSurface {
+pub(super) fn presented_surface(win: &Win, corners: Rounding) -> PresentedSurface {
     PresentedSurface {
         swap: win.swap_generation(),
         has_alpha: win.alpha.is_some(),
@@ -147,7 +148,7 @@ impl Host {
         );
         #[cfg(not(target_os = "macos"))]
         let redraw_idle = w.redraw.get() == crate::window::surface::Redraw::Idle;
-        let surface = presented_surface(w, self.corner_radius(w));
+        let surface = presented_surface(w, self.rounding(w));
         #[cfg(target_os = "macos")]
         let native_ok = !macos_native_blocking(
             w.native.prime.presumes(),

@@ -950,7 +950,11 @@ mod tests {
             view_formats: vec![],
             color_space: Default::default(),
         };
-        let surf = PresentedSurface { swap: 1, has_alpha: false, corners: 0.0 };
+        let surf = PresentedSurface {
+            swap: 1,
+            has_alpha: false,
+            corners: crate::render::csd_corners::Rounding::SQUARE,
+        };
         let mut presented = None;
         Presented::settle_with_policy(&mut presented, rt.core(), &cfg, surf, true, None, true, false, true);
         let len_f1 = rt.core().instances.len();

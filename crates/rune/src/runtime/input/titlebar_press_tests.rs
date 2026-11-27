@@ -338,7 +338,7 @@ mod linux_frame {
     use crate::titlebar::{BUTTONS_KEY, Caption, EDGES_KEY};
     use crate::{Cursor, Cx, El, Env, ResizeEdge};
 
-    const FLOATING: WindowState = WindowState { maximized: false, full_screen: false, resizable: true, minimizable: true, maximizable: true, tiled: Sides::NONE };
+    const FLOATING: WindowState = WindowState { maximized: false, full_screen: false, resizable: true, minimizable: true, maximizable: true, tiled: Sides::NONE, outer_frame: false };
 
     #[derive(Default)]
     struct State {

@@ -296,7 +296,7 @@ pub(in crate::window) struct RenderFrameOutcome {
 pub(super) fn render_window_frame(
     host: &mut Host,
     prepared: &mut PreparedWindowFrame,
-    corners: f32,
+    corners: crate::render::csd_corners::Rounding,
     profile: &mut FrameProfile,
     info: &StepInfo,
 ) -> RenderFrameOutcome {
@@ -310,7 +310,7 @@ pub(super) fn render_window_frame(
     }
     let (has_corners, has_alpha) = host.win.as_ref().map_or((false, false), |l| {
         (
-            l.corners.as_ref().is_some_and(|c| c.is_prepared()) && corners > 0.0,
+            l.corners.as_ref().is_some_and(|c| c.is_prepared()) && corners.is_round(),
             l.alpha.is_some(),
         )
     });
@@ -413,7 +413,7 @@ pub(super) fn render_window_frame(
         }
         (Ok(crate::render::KeptDraw::Whole) | Err(_), None) => {}
     }
-    // A client-side frame's rounded bottom corners: faded off the premultiplied composition,
+    // A client-side frame's rounded corners: faded off the premultiplied composition,
     // before a surface that takes straight alpha converts it.
     let corners_ts = (!has_alpha)
         .then(|| renderer.active_gpu_post_pass_end_writes())

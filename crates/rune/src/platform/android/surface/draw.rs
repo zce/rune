@@ -451,7 +451,7 @@ impl<S: 'static> FrameHost for PageDraw<'_, S> {
                 let ps = PresentedSurface {
                     swap: crate::window::surface_generation(&attached.surface),
                     has_alpha: self.surface.alpha.is_some(),
-                    corners: 0.0,
+                    corners: crate::render::csd_corners::Rounding::SQUARE,
                 };
                 android_frame_is_unchanged(
                     self.surface.surface_presented,
@@ -708,7 +708,7 @@ impl<S: 'static> FrameHost for PageDraw<'_, S> {
                 let ps = PresentedSurface {
                     swap: crate::window::surface_generation(&attached.surface),
                     has_alpha: self.surface.alpha.is_some(),
-                    corners: 0.0,
+                    corners: crate::render::csd_corners::Rounding::SQUARE,
                 };
                 Presented::record_surface(
                     &mut self.surface.presented,
