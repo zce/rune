@@ -5,8 +5,8 @@
 //! window's controls over the app's: AppKit's traffic lights at the leading edge on macOS, and
 //! the minimize, maximize and close buttons at the trailing edge on Windows, which Rune draws
 //! as elements over the view. On Linux, where the Wayland compositor draws no frame of its own
-//! (GNOME), Rune draws the buttons the desktop's button layout names, and the window resizes from
-//! a band inside its edges (`linux`). The app keeps clear of [`ChromeInsets`] and marks the parts
+//! (GNOME), Rune draws the buttons the desktop's button layout names, and the window keeps the
+//! client-side frame's shadow, rounded corners and resize handles (`linux`). The app keeps clear of [`ChromeInsets`] and marks the parts
 //! that move the window with `.window_drag()`; hit targets inside them keep their presses.
 
 use crate::Chrome;
@@ -32,15 +32,17 @@ pub(crate) use caption::{BUTTONS_KEY, EDGES_KEY, FRAME_KEY, frame, resize_edges_
 /// - **Linux on Wayland, where the compositor draws no window frame (GNOME):** no title bar
 ///   either, in place of the grey bar winit would draw above the app's. Rune draws the caption
 ///   buttons the desktop's button layout names (GNOME's default, `appmenu:close`, is close
-///   alone; a layout on the left puts them there) as round buttons in the band, and the window
-///   resizes from a band just inside its edges. `.window_drag()` regions move it, maximize it on
-///   a double click and open the compositor's window menu on a right click. The window has no
-///   shadow and square corners.
+///   alone; a layout on the left puts them there) as round buttons in the band. `.window_drag()`
+///   regions move it, maximize it on a double click and open the compositor's window menu on a
+///   right click. The window keeps the client-side frame's shadow, border and four rounded
+///   corners while it floats, and resizes from the frame's handles outside its edges; where that
+///   frame can't be made it is square and resizes from a band just inside its edges.
 /// - **Linux on X11, and Wayland compositors that draw the frame themselves (KDE, Sway,
 ///   Hyprland, niri):** the native frame stays and [`ChromeInsets`] is zero by default. Set
 ///   [`Self::own_frame`] to `true` when creating the window to suppress native decorations and
-///   draw Rune's own frame there too. `RUNE_LINUX_FRAME=0` keeps the native/winit frame
-///   whatever the app asks, and `RUNE_LINUX_FRAME=1` draws Rune's frame on both Wayland and X11.
+///   draw Rune's own frame there too. On X11 that frame is square and resizes from the inside
+///   band; `RUNE_LINUX_FRAME=0` keeps the native/winit frame whatever the app asks, and
+///   `RUNE_LINUX_FRAME=1` draws Rune's frame on both Wayland and X11.
 ///
 /// `Cx::titlebar_height` changes the height while the app runs, as a UI zoom does, and
 /// `Cx::set_titlebar` the whole titlebar, as a switch between layouts does (without switching an
@@ -359,7 +361,8 @@ pub(crate) struct Caption {
     pub layout: Option<linux::ButtonLayout>,
     /// The sides the frame resizes the window from, by a band inside them (`caption::edges`):
     /// a Linux frame's, on a resizable window that is neither maximized nor full screen, less
-    /// the sides the compositor tiled.
+    /// the sides the compositor tiled; none where winit's frame around the window has the
+    /// resize handles.
     pub edges: linux::Sides,
 }
 
@@ -371,10 +374,11 @@ impl Caption {
     /// The caption of Rune's own frame on Linux (`linux`) for a window in this state:
     /// `layout`'s buttons, at the left when the layout puts them there (the right, in an app
     /// that reads right to left), the ones the compositor allows, and resize edges along the
-    /// sides that are free while the window floats.
+    /// sides that are free while the window floats, unless a frame around it resizes it
+    /// (`linux::WindowState::outer_frame`).
     #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))), allow(dead_code))]
     pub(crate) fn own_frame(height: f32, layout: linux::ButtonLayout, window: linux::WindowState) -> Self {
-        let floats = window.resizable && !window.maximized && !window.full_screen;
+        let floats = window.resizable && !window.maximized && !window.full_screen && !window.outer_frame;
         let free = |tiled: bool| floats && !tiled;
         Self {
             maximized: window.maximized,
