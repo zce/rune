@@ -157,10 +157,18 @@ impl Host {
         // Decide per window whether Rune draws the whole Linux window frame (caption buttons and
         // interior resize edges): GNOME Wayland by default, or any Wayland compositor / X11 when
         // `Titlebar::own_frame(true)` or `RUNE_LINUX_FRAME=1` asks for it (`titlebar::linux`).
+        // On Wayland the window keeps winit's frame less its header bar (shadow, border, rounded
+        // corners and outside resize handles); on X11 it opens without decorations.
         #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
         let own_frame = crate::titlebar::linux::choose(event_loop, self.titlebar);
         #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
-        if own_frame { attrs = attrs.with_decorations(false); }
+        if own_frame {
+            if crate::titlebar::linux::is_wayland(event_loop) {
+                attrs = winit::platform::wayland::WindowAttributesExtWayland::with_headerless_frame(attrs, true);
+            } else {
+                attrs = attrs.with_decorations(false);
+            }
+        }
         let chrome = frame_chrome(self.chrome, self.titlebar, self.app.rt().titlebar_set());
         #[cfg(target_os = "macos")]
         let attrs = self.macos_window.apply_attributes(attrs, self.options.borderless, chrome.full_size_content);
