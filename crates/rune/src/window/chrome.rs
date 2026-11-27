@@ -181,6 +181,7 @@ pub(in crate::window) fn linux_caption(
     maximized: bool,
     full_screen: bool,
     resizable: bool,
+    outer_frame: bool,
     wm: crate::WindowManagerState,
 ) -> crate::titlebar::Caption {
     let tiled = wm.tiled_edges.unwrap_or_default();
@@ -196,6 +197,7 @@ pub(in crate::window) fn linux_caption(
             bottom: tiled.bottom,
             left: tiled.left,
         },
+        outer_frame,
     };
     let caption = crate::titlebar::Caption::own_frame(titlebar.height(), layout, window);
     crate::titlebar::Caption { hidden: caption.hidden || !titlebar.has_controls(), ..caption }
@@ -227,7 +229,8 @@ fn caption(
             crate::titlebar::linux::ensure_fallback_layout();
             let (layout, generation) = crate::titlebar::linux::desktop_layout_with_generation();
             w.native.desktop_layout_gen.set(generation);
-            linux_caption(t, layout, w.is_maximized(), w.is_full_screen(), w.window.is_resizable(), wm)
+            let outer_frame = winit::platform::wayland::WindowExtWayland::has_headerless_frame(&*w.window);
+            linux_caption(t, layout, w.is_maximized(), w.is_full_screen(), w.window.is_resizable(), outer_frame, wm)
         })
     }
     #[cfg(not(any(target_os = "windows", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))))]
@@ -251,6 +254,8 @@ fn server_resize_edges(
         minimizable: true,
         maximizable: true,
         tiled: crate::titlebar::linux::Sides::NONE,
+        // Server decorations: Rune's own headerless frame is not around this window.
+        outer_frame: false,
     };
     crate::titlebar::linux::server_resize_edges(
         policy,

@@ -629,6 +629,7 @@ fn own_frame_caption_buttons_follow_resolved_color_scheme_and_override() {
         minimizable: true,
         maximizable: true,
         tiled: linux::Sides::NONE,
+        outer_frame: false,
     };
     let linux_caption = Caption::own_frame(36.0, linux::ButtonLayout::default(), linux_floating);
     let win_caption = Caption::new(36.0);

@@ -232,8 +232,13 @@ impl FrameProfile {
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn prepare_window_render(
-    host: &mut Host, drawable: wgpu::SurfaceTexture, corners: f32, looped: Option<&Vec<u32>>,
-    pose_plan: Option<crate::present::PosePlan>, profile: &mut FrameProfile, info: &mut StepInfo,
+    host: &mut Host,
+    drawable: wgpu::SurfaceTexture,
+    corners: crate::render::csd_corners::Rounding,
+    looped: Option<&Vec<u32>>,
+    pose_plan: Option<crate::present::PosePlan>,
+    profile: &mut FrameProfile,
+    info: &mut StepInfo,
 ) -> RenderPrep<PreparedWindowFrame> {
     let _upload = StageGuard::enter(FrameStage::Upload);
     let (size, has_alpha) = match host.win.as_ref() {
@@ -249,9 +254,9 @@ pub(super) fn prepare_window_render(
         format: (target_format != l.config.format).then_some(target_format),
         ..Default::default()
     });
-    // A client-side frame's rounded bottom corners: the content outside them is cleared off
-    // this drawable, right after everything else that draws there.
-    if corners > 0. {
+    // A client-side frame's rounded corners: the content outside them is cleared off this
+    // drawable, right after everything else that draws there.
+    if corners.is_round() {
         crate::window::surface::corners::prepare(&mut l.corners, &gpu.device, &gpu.queue, size, target_format, corners);
     }
     if pose_only {
@@ -322,7 +327,7 @@ pub(super) fn prepare_window_render(
         // switch, `acquire` retrying an outdated surface) draws its first frame whole, through
         // `plan`, even when only a loop asked for it (the step has run; the frame draws it whole).
         let swap = l.swap_generation();
-        renderer.set_damage_copy_target(damage::copy_ring_target(l.surface.as_ref(), swap, whole.is_none() && corners == 0.0 && !host.app.has_compositor()));
+        renderer.set_damage_copy_target(damage::copy_ring_target(l.surface.as_ref(), swap, whole.is_none() && !corners.is_round() && !host.app.has_compositor()));
         let atlas = damage::GlyphAtlas::of(&rt.text.atlas);
         let fade_stops = rt.fade_stops();
         let loop_ok = looped.is_none_or(|p| match l.damage.can_patch_loop(renderer.last_instances(), &rt.instances, p, size, rt.clear_color_for([size.0 as f32, size.1 as f32]), swap, atlas, fade_stops) {
@@ -386,12 +391,16 @@ pub(in crate::window) struct RenderFrameOutcome {
 }
 
 pub(super) fn render_window_frame(
-    host: &mut Host, prepared: &mut PreparedWindowFrame, corners: f32, profile: &mut FrameProfile, info: &StepInfo,
+    host: &mut Host,
+    prepared: &mut PreparedWindowFrame,
+    corners: crate::render::csd_corners::Rounding,
+    profile: &mut FrameProfile,
+    info: &StepInfo,
 ) -> RenderFrameOutcome {
     let _encode = StageGuard::enter(FrameStage::Encode);
     if host.poll_gpu_loss() { return RenderFrameOutcome { comp_animating: false, gpu_failed: true }; }
     let (has_corners, has_alpha) = host.win.as_ref().map_or((false, false), |l| {
-        (l.corners.as_ref().is_some_and(|c| c.is_prepared()) && corners > 0.0, l.alpha.is_some())
+        (l.corners.as_ref().is_some_and(|c| c.is_prepared()) && corners.is_round(), l.alpha.is_some())
     });
     super::draw::gpu_telemetry::begin_gpu_frame_telemetry(host, has_corners || has_alpha);
     let (Some(l), Some((gpu, renderer))) = (host.win.as_mut(), host.gpu.as_mut()) else {
@@ -422,7 +431,7 @@ pub(super) fn render_window_frame(
         (Err(why), Some(_)) => { prepared.whole_why = Some(why); profile.set_whole_why(why); }
         (Ok(crate::render::KeptDraw::Whole) | Err(_), None) => {}
     }
-    // A client-side frame's rounded bottom corners: faded off the premultiplied composition,
+    // A client-side frame's rounded corners: faded off the premultiplied composition,
     // before a surface that takes straight alpha converts it.
     let corners_ts = (!has_alpha)
         .then(|| renderer.active_gpu_post_pass_end_writes())

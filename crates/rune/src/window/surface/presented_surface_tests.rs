@@ -2,6 +2,7 @@
 //! eligibility tests for [`Presented`].
 
 use super::*;
+use crate::render::csd_corners::Rounding;
 use crate::{Color, Cx, El, Env, Runtime, col, el};
 
 fn config() -> wgpu::SurfaceConfiguration {
@@ -114,7 +115,7 @@ fn presented_rejects_same_instances_with_new_swap_alpha_corners_pixels_shader_fa
     }
 
     let cfg = config();
-    let surf1 = PresentedSurface { swap: 1, has_alpha: false, corners: 0.0 };
+    let surf1 = PresentedSurface { swap: 1, has_alpha: false, corners: Rounding::SQUARE };
     let mut presented = None;
     Presented::record_surface(&mut presented, rt.core(), &cfg, surf1, false);
     assert!(presented.as_ref().unwrap().unchanged_surface(rt.core(), &cfg, surf1, false, None));
@@ -133,11 +134,11 @@ fn presented_rejects_same_instances_with_new_swap_alpha_corners_pixels_shader_fa
         "straight-alpha pass change must draw",
     );
     assert!(
-        !presented.as_ref().unwrap().same_surface(rt.core(), &cfg, PresentedSurface { corners: 12.0, ..surf1 }),
+        !presented.as_ref().unwrap().same_surface(rt.core(), &cfg, PresentedSurface { corners: Rounding::bottom(12.0), ..surf1 }),
         "CSD corner radius change must draw",
     );
     assert!(
-        presented.as_ref().unwrap().same_surface(rt.core(), &cfg, PresentedSurface { corners: -0.0, ..surf1 }),
+        presented.as_ref().unwrap().same_surface(rt.core(), &cfg, PresentedSurface { corners: Rounding { radius: -0.0, top: false }, ..surf1 }),
         "signed zero corner radius normalizes identically",
     );
 
