@@ -310,7 +310,7 @@ mod resting_app_wake_tests {
             assert!(!app.rt.frame(0.0));
             for p in 0..app.rt.core().images.pages.len() { app.rt.core_mut().images.drain_page_uploads(p, false, |_, _, _, _, _| {}); }
             let config = surface_config();
-            let surface = PresentedSurface { swap: configure::next_generation(), has_alpha: false, corners: 0.0 };
+            let surface = PresentedSurface { swap: configure::next_generation(), has_alpha: false, corners: crate::render::csd_corners::Rounding::SQUARE };
             let renderer_srgb = app.rt().srgb_blend();
             let mut presented = None;
             let idle = Presented::settle_surface(&mut presented, app.rt(), &config, surface, false, None, true, false);
