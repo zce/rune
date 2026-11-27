@@ -218,7 +218,7 @@ impl Host {
 struct FrameState {
     hidden: bool,
     live_resize: bool,
-    corners: f32,
+    corners: crate::render::csd_corners::Rounding,
     target: Option<Instant>,
     #[cfg(target_os = "macos")]
     prewarm: Option<crate::platform::macos::Prewarm>,
