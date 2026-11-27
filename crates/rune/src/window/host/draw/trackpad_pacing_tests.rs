@@ -461,7 +461,7 @@ fn pose_only_retained_scroll_skips_quiet_tick_and_invalidates_presented_digest()
     let surf = PresentedSurface {
         swap: 1,
         has_alpha: false,
-        corners: 0.0,
+        corners: crate::render::csd_corners::Rounding::SQUARE,
     };
 
     let mut rt = Runtime::new((), retained_view, (320.0, 240.0), Env::new(true, 1.0));
@@ -618,7 +618,7 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
     let surf = PresentedSurface {
         swap: 1,
         has_alpha: false,
-        corners: 0.0,
+        corners: crate::render::csd_corners::Rounding::SQUARE,
     };
 
     let fresh_host = || {
