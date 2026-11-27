@@ -1,5 +1,6 @@
 #[cfg(test)]
 use crate::compose::Compositor;
+use crate::render::csd_corners::Rounding;
 use crate::runtime::{Runtime, RuntimeCore};
 
 /// Whether a compositor draws motion of its own (`Compositor::animating`): its window never
@@ -53,8 +54,8 @@ pub(crate) struct PresentedSurface {
     pub(crate) swap: u64,
     /// Whether the window runs a straight-alpha conversion pass (`Win::alpha`).
     pub(crate) has_alpha: bool,
-    /// Client-side bottom corner radius in device pixels (`Host::corner_radius`).
-    pub(crate) corners: f32,
+    /// The corners the client-side frame leaves round (`Host::rounding`).
+    pub(crate) corners: Rounding,
 }
 
 #[inline]
@@ -162,7 +163,7 @@ pub(crate) struct Presented {
     alpha_mode: wgpu::CompositeAlphaMode,
     swap: u64,
     has_alpha: bool,
-    corners_bits: u32,
+    corners: Rounding,
     srgb: bool,
     scale: f32,
     window_scale: f32,
@@ -249,7 +250,7 @@ impl Presented {
             && !self.has_compositor_markers
             && self.swap == surface.swap
             && self.has_alpha == surface.has_alpha
-            && self.corners_bits == canon_f32_bits(surface.corners)
+            && self.corners == surface.corners
     }
 
     /// Marks any recorded snapshot invalid while retaining its stamp-vector capacity.
@@ -409,7 +410,6 @@ impl Presented {
             rt.window_scale(),
             rt.transparent,
         );
-        let corners_bits = canon_f32_bits(surface.corners);
         let has_compositor_markers = rt.paint.has_compositor_markers();
         let (atlas_rasterized, atlas_resets, outlines_gen) = (
             rt.text.atlas.rasterized(),
@@ -439,7 +439,7 @@ impl Presented {
             alpha_mode: config.alpha_mode,
             swap: surface.swap,
             has_alpha: surface.has_alpha,
-            corners_bits,
+            corners: surface.corners,
             srgb,
             scale,
             window_scale,
@@ -483,7 +483,7 @@ impl Presented {
         p.alpha_mode = config.alpha_mode;
         p.swap = surface.swap;
         p.has_alpha = surface.has_alpha;
-        p.corners_bits = corners_bits;
+        p.corners = surface.corners;
         p.srgb = srgb;
         p.scale = scale;
         p.window_scale = window_scale;
@@ -625,7 +625,7 @@ impl Presented {
             && self.alpha_mode == config.alpha_mode
             && self.swap == surface.swap
             && self.has_alpha == surface.has_alpha
-            && self.corners_bits == canon_f32_bits(surface.corners)
+            && self.corners == surface.corners
             && self.srgb == rt.srgb_blend()
             && self.scale == rt.env.scale
             && self.window_scale == rt.window_scale()
