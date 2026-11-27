@@ -225,23 +225,23 @@ fn linux_caption_follows_x11_ewmh_actions_tiled_edges_and_controls() {
     assert_eq!(wm.decoration_mode, DecorationMode::Client);
 
     let tb = Titlebar::new(42.0).own_frame(true);
-    let cap = linux_caption(tb, ButtonLayout::default(), false, false, true, wm);
+    let cap = linux_caption(tb, ButtonLayout::default(), false, false, true, false, wm);
     assert_eq!(cap.buttons().to_vec(), [Maximize, Close], "disallowed minimize is hidden");
     assert_eq!(cap.edges, Sides { right: true, ..Sides::NONE }, "only the untiled right side has a resize edge");
 
     // Non-resizable X11 window without _NET_WM_ALLOWED_ACTIONS still hides Maximize and resize edges.
-    let fixed = linux_caption(tb, ButtonLayout::default(), false, false, false, WindowManagerState::default());
+    let fixed = linux_caption(tb, ButtonLayout::default(), false, false, false, false, WindowManagerState::default());
     assert_eq!(fixed.buttons().to_vec(), [Minimize, Close]);
     assert_eq!(fixed.edges, Sides::NONE);
 
     // controls(false) hides caption buttons while keeping floating resize edges.
-    let no_controls = linux_caption(tb.controls(false), ButtonLayout::default(), false, false, true, WindowManagerState::default());
+    let no_controls = linux_caption(tb.controls(false), ButtonLayout::default(), false, false, true, false, WindowManagerState::default());
     assert!(no_controls.buttons().is_empty());
     assert_eq!(no_controls.width(1.0), 0.0);
     assert_eq!(no_controls.edges, Sides::ALL);
 
     // Full screen hides buttons and suppresses resize edges.
-    let full = linux_caption(tb, ButtonLayout::default(), false, true, true, WindowManagerState::default());
+    let full = linux_caption(tb, ButtonLayout::default(), false, true, true, false, WindowManagerState::default());
     assert!(full.buttons().is_empty());
     assert_eq!(full.edges, Sides::NONE);
 }
