@@ -35,6 +35,8 @@ mod csd_corners_suite {
     use rune_render::csd_corners::*;
     #[path = "csd_corners_tests.rs"]
     mod tests;
+    #[path = "csd_corners_cpu_tests.rs"]
+    mod cpu_tests;
 }
 
 #[path = "."]

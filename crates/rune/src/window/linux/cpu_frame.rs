@@ -17,6 +17,7 @@ use super::handover::{GpuJob, Latest, SurfaceMode};
 use crate::frame::host_step::{Gate, RenderPrep, StepInfo};
 use crate::platform::cpu_frames::{Frames, Put, Retired};
 use crate::render::cpu_boot::CpuPainter;
+use crate::render::csd_corners::{Rounding, clear_corners};
 use crate::time::Instant;
 use crate::window::CpuFirst;
 use crate::window::cpu_first::frame_host::{
@@ -33,8 +34,8 @@ use crate::window::warm_frame::warm_instances;
 pub(in crate::window) struct Cpu {
     pub(super) frames: Frames,
     pub(super) painter: CpuPainter,
-    /// The radius the frames' bottom corners were last cleared at (`clear_corners`).
-    radius: f32,
+    /// The rounding the frames' bottom corners were last cleared at (`clear_corners`).
+    rounding: Rounding,
     /// Whether this window already recorded/logged its `cpu_first.needs_gpu` diagnostic.
     needs_gpu_logged: bool,
 }
@@ -45,14 +46,14 @@ pub(in crate::window) struct Cpu {
 pub(in crate::window) struct RetiredCpu {
     pub(super) frames: Retired,
     painter: CpuPainter,
-    radius: f32,
+    rounding: Rounding,
     needs_gpu_logged: bool,
 }
 
 impl Cpu {
     /// The window goes to the GPU (`handover::SurfaceMode::switch`).
     pub(super) fn retire(self) -> RetiredCpu {
-        RetiredCpu { frames: self.frames.retire(), painter: self.painter, radius: self.radius, needs_gpu_logged: self.needs_gpu_logged }
+        RetiredCpu { frames: self.frames.retire(), painter: self.painter, rounding: self.rounding, needs_gpu_logged: self.needs_gpu_logged }
     }
 }
 
@@ -61,7 +62,7 @@ impl Cpu {
     /// A CPU side with no display behind it, and the count of frames a display would have had.
     pub(super) fn fake(explicit_sync: bool) -> (Cpu, Arc<std::sync::atomic::AtomicUsize>) {
         let (frames, sent) = crate::platform::cpu_frames::fake::Frames::new(explicit_sync);
-        (Cpu { frames, painter: CpuPainter::new(1), radius: 0., needs_gpu_logged: false }, sent)
+        (Cpu { frames, painter: CpuPainter::new(1), rounding: Rounding::SQUARE, needs_gpu_logged: false }, sent)
     }
 }
 
@@ -71,14 +72,14 @@ impl RetiredCpu {
     // Returns `Err(self)` by value to preserve ownership without heap-allocating.
     #[allow(clippy::result_large_err)]
     pub(super) fn revive(self) -> Result<Cpu, RetiredCpu> {
-        let RetiredCpu { frames, mut painter, radius, needs_gpu_logged } = self;
+        let RetiredCpu { frames, mut painter, rounding, needs_gpu_logged } = self;
         match frames.revive() {
             Ok(mut frames) => {
                 frames.forget();
                 painter.forget();
-                Ok(Cpu { frames, painter, radius, needs_gpu_logged })
+                Ok(Cpu { frames, painter, rounding, needs_gpu_logged })
             }
-            Err(frames) => Err(RetiredCpu { frames, painter, radius, needs_gpu_logged }),
+            Err(frames) => Err(RetiredCpu { frames, painter, rounding, needs_gpu_logged }),
         }
     }
 }
@@ -152,7 +153,7 @@ impl Host {
         let Some(frames) = Frames::new(&window, size, want_alpha) else { return Err((window, a11y, wayland_transient)) };
         let has_alpha = frames.has_alpha();
         crate::render::cpu_boot::attach_text(&mut self.app.rt_mut().text.atlas);
-        let cpu = Cpu { frames, painter: CpuPainter::new(crate::window::cpu_first::painter_threads()), radius: 0., needs_gpu_logged: false };
+        let cpu = Cpu { frames, painter: CpuPainter::new(crate::window::cpu_first::painter_threads()), rounding: Rounding::SQUARE, needs_gpu_logged: false };
         crate::marks::mark("cpu.side");
         let actual_transparent = self.options.transparent && has_alpha;
         if self.options.transparent && !actual_transparent {
@@ -226,7 +227,7 @@ impl CpuFrameBackend for LinuxCpuFrame {
 
     fn prepare_render(&mut self, host: &mut Host, state: &mut CpuFrameState) -> RenderPrep<Option<Vec<[u32; 4]>>> {
         let has_comp = host.app.has_compositor();
-        let radius = host.win.as_ref().map_or(0., |l| host.corner_radius(l));
+        let rounding = host.win.as_ref().map_or(Rounding::SQUARE, |l| host.rounding(l));
         let Some(l) = host.win.as_mut() else { return RenderPrep::Abort };
         let size = (l.config.width, l.config.height);
         let rt = host.app.rt_mut();
@@ -239,8 +240,8 @@ impl CpuFrameBackend for LinuxCpuFrame {
         let Some(cpu) = l.native.mode.cpu() else { return RenderPrep::Abort };
         // The corners' arcs moved (the window was maximized, or left it): every pixel is painted
         // again, as nothing says which the last clearing changed.
-        if cpu.radius != radius {
-            cpu.radius = radius;
+        if cpu.rounding != rounding {
+            cpu.rounding = rounding;
             cpu.frames.forget();
         }
         let Cpu { frames, painter, needs_gpu_logged, .. } = &mut *cpu;
@@ -248,7 +249,7 @@ impl CpuFrameBackend for LinuxCpuFrame {
         match paint_cpu_frames(
             frames, painter, rt, &host.frame_capture, opts,
             |why| CpuFirst::linux_degraded_when_gpu_failed(gpu_failed, why),
-            |bytes, stride, rects| clear_corners(bytes, stride, size, radius, rects),
+            |bytes, stride, rects| clear_corners(bytes, stride, size, rounding, rects),
         ) {
             Ok((rects, kept, degraded)) => {
                 if degraded { mark_first_paint(); }
@@ -322,32 +323,6 @@ impl CpuFrameBackend for LinuxCpuFrame {
             NextCpuFrame::Backoff => backoff_to_refresh(l),
         }
         host.meter.set_pacing(l.pacing_state(!host.idle));
-    }
-}
-
-/// What `render::csd_corners` does to a GPU frame, to the pixels a CPU frame just painted
-/// (`rects`): outside the arcs of the two bottom corners (`radius` device pixels) the frame
-/// composites nothing, and a pixel an arc crosses keeps the arc's coverage of it.
-pub(super) fn clear_corners(bytes: &mut [u8], stride: usize, size: (u32, u32), radius: f32, rects: &[[u32; 4]]) {
-    if radius <= 0. { return; }
-    let (width, height) = (size.0 as f32, size.1 as f32);
-    let reach = radius.ceil() as u32;
-    let painted = |x: u32, y: u32| rects.iter().any(|r| x >= r[0] && x < r[2] && y >= r[1] && y < r[3]);
-    for (centre, xs) in [((radius, height - radius), 0..reach.min(size.0)), ((width - radius, height - radius), size.0.saturating_sub(reach)..size.0)] {
-        for y in size.1.saturating_sub(reach)..size.1 {
-            for x in xs.clone() {
-                let at = (x as f32 + 0.5, y as f32 + 0.5);
-                // The corner's square: from the arc's centre out to the window's edges.
-                let inside = at.1 >= centre.1 && if centre.0 == radius { at.0 <= centre.0 } else { at.0 >= centre.0 };
-                if !inside || !painted(x, y) { continue; }
-                let distance = ((at.0 - centre.0).powi(2) + (at.1 - centre.1).powi(2)).sqrt();
-                let t = (distance - (radius - 0.5)).clamp(0., 1.);
-                let keep = 1. - t * t * (3. - 2. * t);
-                if keep >= 1. { continue; }
-                let pixel = y as usize * stride + x as usize * 4;
-                for byte in &mut bytes[pixel..pixel + 4] { *byte = (f32::from(*byte) * keep + 0.5) as u8; }
-            }
-        }
     }
 }
 
