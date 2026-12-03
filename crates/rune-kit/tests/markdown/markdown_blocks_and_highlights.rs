@@ -668,6 +668,51 @@ fn review_autolinks_skip_images_emails_and_unsafe_schemes() {
 }
 
 #[test]
+fn bare_urls_link_after_prose_punctuation_and_stop_at_cjk_sentence_marks() {
+    let src = concat!(
+        "中文https://example.com/zh 后面的字。",
+        "空格后 https://example.com/space。Markdown [文档](https://example.com/md)。",
+        "中文标点 https://example.com/zhpunct。",
+        "中文www.example.com/path。",
+        "括号（https://example.com/inside）",
+        "引号“https://example.com/quote”",
+        "英文引号\"https://example.com/double\" 单引号'https://example.com/single' ",
+        "See:https://example.com/colon 等号=https://example.com/equals 破折号—https://example.com/dash ",
+        "www 引号\"www.example.com/wwwquote\" examplewww.com",
+    );
+    let b = parse(src);
+    let Block::Para(p) = &b[0] else { panic!("{b:?}") };
+    let links: Vec<(&str, &str)> = p.links.iter().map(|(a, z, u)| (&p.text[*a..*z], u.as_str())).collect();
+    assert_eq!(
+        links,
+        [
+            ("https://example.com/zh", "https://example.com/zh"),
+            ("https://example.com/space", "https://example.com/space"),
+            ("文档", "https://example.com/md"),
+            ("https://example.com/zhpunct", "https://example.com/zhpunct"),
+            ("www.example.com/path", "http://www.example.com/path"),
+            ("https://example.com/inside", "https://example.com/inside"),
+            ("https://example.com/quote", "https://example.com/quote"),
+            ("https://example.com/double", "https://example.com/double"),
+            ("https://example.com/single", "https://example.com/single"),
+            ("https://example.com/colon", "https://example.com/colon"),
+            ("https://example.com/equals", "https://example.com/equals"),
+            ("https://example.com/dash", "https://example.com/dash"),
+            ("www.example.com/wwwquote", "http://www.example.com/wwwquote"),
+        ]
+    );
+}
+
+#[test]
+fn bare_urls_stay_link_syntax_inside_unclosed_inline_link_destinations() {
+    for src in ["[label](https://example.com/incomplete", "![alt](<https://example.com/incomplete"] {
+        let b = parse(src);
+        let Block::Para(p) = &b[0] else { panic!("{src}: {b:?}") };
+        assert!(p.links.is_empty(), "{src}: {:?}", p.links);
+    }
+}
+
+#[test]
 fn review_two_thousand_matches_add_no_layout_nodes_or_shapes() {
     type State = (String, bool);
     fn view((src, marked): &State, _: &mut Cx<State>) -> El {

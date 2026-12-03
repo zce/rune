@@ -52,7 +52,6 @@ pub(super) fn autolink_inline(inl: &mut Inline, image_ranges: &[(usize, usize)])
 }
 
 fn scan_bare_urls(text: &str, seg_start: usize, seg_end: usize, out: &mut Vec<(usize, usize, String)>) {
-    let bytes = text.as_bytes();
     let mut i = seg_start;
     while i < seg_end {
         let rest = &text[i..seg_end];
@@ -66,16 +65,27 @@ fn scan_bare_urls(text: &str, seg_start: usize, seg_end: usize, out: &mut Vec<(u
             i += rest.chars().next().map_or(1, char::len_utf8);
             continue;
         };
-        let valid_prev = i == 0
-            || matches!(bytes[i - 1], b' ' | b'\t' | b'\n' | b'*' | b'_' | b'~' | b'[')
-            || (bytes[i - 1] == b'(' && (i < 2 || bytes[i - 2] != b']'));
-        if !valid_prev {
+        // The destination of an inline link or image is not plain prose, even while its closing
+        // `)` has not streamed in yet: `[label](https://…` stays link syntax, not a bare URL.
+        let mut before = text[..i].chars().rev();
+        let (prev, prev2, prev3) = (before.next(), before.next(), before.next());
+        let in_link_destination = matches!((prev, prev2), (Some('('), Some(']')))
+            || matches!((prev, prev2, prev3), (Some('<'), Some('('), Some(']')));
+        if in_link_destination {
             i += prefix_len;
             continue;
         }
-        let raw_len = rest
-            .find(|c: char| c.is_whitespace() || c.is_control() || matches!(c, '<' | '>'))
-            .unwrap_or(rest.len());
+        // An `http(s)://` address is unambiguous, so it may follow any character: prose
+        // commonly wraps it in quotes or punctuation (`"https://…"`, `See:https://…`), and
+        // Chinese, Japanese and Korean text often has no space before it. `www.` keeps a
+        // boundary so `examplewww.com` stays text, but the boundary is Unicode-aware: a
+        // punctuation mark or CJK character separates, while an ASCII letter, digit or `_`
+        // does not.
+        if is_www && prev.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_') {
+            i += prefix_len;
+            continue;
+        }
+        let raw_len = rest.find(ends_autolink).unwrap_or(rest.len());
         let mut end = i + raw_len;
         trim_gfm_autolink(text, i, prefix_len, &mut end);
         let matched = &text[i..end];
@@ -87,6 +97,45 @@ fn scan_bare_urls(text: &str, seg_start: usize, seg_end: usize, out: &mut Vec<(u
             i += prefix_len;
         }
     }
+}
+
+/// Where a bare URL stops: whitespace, a control, an HTML-looking bracket, a quote, or CJK
+/// sentence punctuation. CJK prose has no spaces after `。`/`，`, so the punctuation must end
+/// the URL itself; trimming only the end of a run would swallow the next sentence.
+fn ends_autolink(c: char) -> bool {
+    c.is_whitespace() || c.is_control() || matches!(c, '<' | '>' | '"' | '\'' | '`') || is_cjk_sentence_end(c)
+}
+
+/// CJK sentence punctuation and closing brackets that end a bare URL when they follow one.
+fn is_cjk_sentence_end(c: char) -> bool {
+    matches!(
+        c,
+        '\u{3002}' // 。
+            | '\u{3001}' // 、
+            | '\u{ff0c}' // ，
+            | '\u{ff0e}' // ．
+            | '\u{ff1b}' // ；
+            | '\u{ff1a}' // ：
+            | '\u{ff01}' // ！
+            | '\u{ff1f}' // ？
+            | '\u{ff61}' // ｡
+            | '\u{ff64}' // ､
+            | '\u{2026}' // …
+            | '\u{201d}' // ”
+            | '\u{2019}' // ’
+            | '\u{300d}' // 」
+            | '\u{300f}' // 』
+            | '\u{3011}' // 】
+            | '\u{300b}' // 》
+            | '\u{3009}' // 〉
+            | '\u{3015}' // 〕
+            | '\u{3017}' // 〗
+            | '\u{3019}' // 〙
+            | '\u{301b}' // 〛
+            | '\u{ff09}' // ）
+            | '\u{ff3d}' // ］
+            | '\u{ff5d}' // ｝
+    )
 }
 
 /// GFM 6.9 extended autolink path trailing-punctuation trimming.
